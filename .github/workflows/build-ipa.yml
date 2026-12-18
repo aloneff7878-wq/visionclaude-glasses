@@ -1,0 +1,46 @@
+name: Build unsigned IPA
+
+# Builds ClaudeVision without a Mac. The IPA is unsigned: sign and install it
+# on Windows with Sideloadly using your free Apple ID.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pick newest Xcode (project needs 26.4+)
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          xcodebuild -version
+
+      - name: Generate Xcode project
+        working-directory: ClaudeVision/ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Build without signing
+        working-directory: ClaudeVision/ios
+        run: |
+          xcodebuild -project ClaudeVision.xcodeproj -scheme ClaudeVision \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package IPA
+        working-directory: ClaudeVision/ios
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/ClaudeVision.app Payload/
+          zip -qry ClaudeVision-unsigned.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClaudeVision-unsigned-ipa
+          path: ClaudeVision/ios/ClaudeVision-unsigned.ipa
